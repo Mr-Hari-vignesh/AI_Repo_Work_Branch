@@ -77,6 +77,12 @@
       ]
     },
     {
+      "kicker": "Ask Genie (dashboard + app)",
+      "title": "Ask in plain English, answered on governed data",
+      "image": "ask_genie.png",
+      "bullets": []
+    },
+    {
       "kicker": "Limitations & next steps",
       "title": "Path to production",
       "bullets": [
@@ -89,3 +95,4 @@
     }
   ]
 }
+
