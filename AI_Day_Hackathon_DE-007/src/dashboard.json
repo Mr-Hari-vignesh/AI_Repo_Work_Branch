@@ -1,0 +1,1746 @@
+{
+ "datasets": [
+  {
+   "name": "ds_kpi",
+   "displayName": "KPIs",
+   "queryLines": [
+    "SELECT (SELECT round(sum(cost_usd), 2) FROM gold_run_cost WHERE run_date >= date_sub((SELECT max(run_date) FROM gold_run_cost), 29)) AS platform_cost, (SELECT round(sum(est_saving_30d_usd), 2) FROM gold_optimisation_actions) AS saving, (SELECT count_if(status IN ('FAIL', 'WARN')) FROM dq_results WHERE run_key = (SELECT run_key FROM v_current_run)) AS dq_issues, (SELECT count(*) FROM silver_quarantine) AS quarantined, (SELECT count(*) FROM ops_incidents WHERE status = 'OPEN') AS open_incidents, (SELECT count_if(is_anomaly) FROM gold_anomaly_scores WHERE run_date = (SELECT max(run_date) FROM gold_anomaly_scores)) AS anomalies"
+   ]
+  },
+  {
+   "name": "ds_daily",
+   "displayName": "Daily cost by domain",
+   "queryLines": [
+    "SELECT run_date, business_domain, round(sum(cost_usd), 2) AS cost_usd FROM gold_run_cost GROUP BY ALL ORDER BY run_date"
+   ]
+  },
+  {
+   "name": "ds_actions",
+   "displayName": "Optimisation actions",
+   "queryLines": [
+    "SELECT action_rank, priority, workload_name, business_domain, owner, finding, evidence, target_config, cost_30d_usd, est_saving_30d_usd, freshness_risk FROM gold_optimisation_actions ORDER BY action_rank"
+   ]
+  },
+  {
+   "name": "ds_dq",
+   "displayName": "Data quality (latest run)",
+   "queryLines": [
+    "SELECT rule_id, dimension, dataset, status, failed, total, details FROM dq_results WHERE run_key = (SELECT run_key FROM v_current_run) ORDER BY rule_id"
+   ]
+  },
+  {
+   "name": "ds_trend",
+   "displayName": "Cost vs robust baseline (anomalous workloads)",
+   "queryLines": [
+    "SELECT run_date, workload_name, 'Actual cost' AS series, cost_usd AS value FROM gold_anomaly_scores WHERE workload_id IN (SELECT workload_id FROM gold_anomaly_scores WHERE is_anomaly) UNION ALL SELECT run_date, workload_name, '28-day median baseline', baseline_median_cost FROM gold_anomaly_scores WHERE workload_id IN (SELECT workload_id FROM gold_anomaly_scores WHERE is_anomaly) ORDER BY run_date"
+   ]
+  },
+  {
+   "name": "ds_incidents",
+   "displayName": "Incidents with AI brief",
+   "queryLines": [
+    "SELECT i.risk_score, i.incident_type, i.classification, i.entity, i.affected_dataset, i.affected_records, i.business_impact_usd, i.risk_explanation, b.summary AS ai_summary, b.likely_root_cause AS ai_root_cause, b.next_action AS ai_next_action, i.action_type, CASE WHEN i.requires_approval THEN 'Approval required' ELSE 'Auto' END AS approval, i.status, b.source AS ai_source FROM ops_incidents i LEFT JOIN gold_ai_incident_briefs b ON b.incident_id = i.incident_id ORDER BY i.status DESC, i.risk_score DESC"
+   ]
+  },
+  {
+   "name": "ds_quar",
+   "displayName": "Quarantined records by reason",
+   "queryLines": [
+    "SELECT dataset, reason, count(*) AS records FROM silver_quarantine GROUP BY ALL ORDER BY records DESC"
+   ]
+  },
+  {
+   "name": "ds_log",
+   "displayName": "Pipeline run log",
+   "queryLines": [
+    "SELECT l.run_key, l.step, l.dataset, l.status, l.rows_in, l.rows_out, l.rows_quarantined, l.message, l.logged_at FROM ops_run_log l ORDER BY l.logged_at DESC LIMIT 40"
+   ]
+  },
+  {
+   "name": "ds_eval",
+   "displayName": "Anomaly model evaluation",
+   "queryLines": [
+    "SELECT method, workload_days_scored, true_pos, false_pos, false_neg, precision, recall, f1 FROM gold_model_evaluation"
+   ]
+  },
+  {
+   "name": "ds_summary",
+   "displayName": "AI run briefing",
+   "queryLines": [
+    "SELECT summary FROM gold_ai_run_summary ORDER BY generated_at DESC LIMIT 1"
+   ]
+  },
+  {
+   "name": "ds_domain_share",
+   "displayName": "Cost share by domain (30 days)",
+   "queryLines": [
+    "SELECT business_domain, round(sum(cost_usd), 2) AS cost_usd FROM gold_run_cost WHERE run_date >= date_sub((SELECT max(run_date) FROM gold_run_cost), 29) GROUP BY ALL ORDER BY cost_usd DESC"
+   ]
+  },
+  {
+   "name": "ds_inc_class",
+   "displayName": "Open incidents by root-cause class",
+   "queryLines": [
+    "SELECT classification, count(*) AS incidents FROM ops_incidents WHERE status = 'OPEN' GROUP BY ALL"
+   ]
+  },
+  {
+   "name": "ds_dq_status",
+   "displayName": "DQ checks by status (latest run)",
+   "queryLines": [
+    "SELECT status, count(*) AS checks FROM dq_results WHERE run_key = (SELECT run_key FROM v_current_run) GROUP BY ALL"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "name": "control_tower",
+   "displayName": "Control tower",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layoutVersion": "GRID_V1",
+   "layout": [
+    {
+     "widget": {
+      "name": "header",
+      "multilineTextboxSpec": {
+       "lines": [
+        "# Agri Lakehouse \u2014 Cost & Reliability Control Tower (DE-007)\n",
+        "Scheduler telemetry (JSON), billing export (CSV) and the ERP workload register flow through **Bronze \u2192 Silver \u2192 Gold** with metadata-driven data-quality rules and quarantine. A **robust z-score** scores daily cost anomalies, rules size measurable savings, and **GPT-6.2 explains every incident from the run evidence**. Destructive actions need approval in the Ops app and run in safe test mode."
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi-cost",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_kpi",
+         "fields": [
+          {
+           "name": "platform_cost",
+           "expression": "`platform_cost`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "platform_cost",
+         "displayName": "Platform cost (30 days)",
+         "format": {
+          "type": "number-currency",
+          "currencyCode": "USD",
+          "abbreviation": "compact",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 1
+          }
+         }
+        }
+       },
+       "frame": {
+        "title": "Platform cost (30 days)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 2,
+      "width": 2,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi-saving",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_kpi",
+         "fields": [
+          {
+           "name": "saving",
+           "expression": "`saving`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "saving",
+         "displayName": "Saving identified (30 days)",
+         "format": {
+          "type": "number-currency",
+          "currencyCode": "USD",
+          "abbreviation": "compact",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 1
+          }
+         }
+        }
+       },
+       "frame": {
+        "title": "Saving identified (30 days)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 2,
+      "y": 2,
+      "width": 2,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi-dq",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_kpi",
+         "fields": [
+          {
+           "name": "dq_issues",
+           "expression": "`dq_issues`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "dq_issues",
+         "displayName": "DQ checks failing (latest run)",
+         "format": {
+          "type": "number-plain",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 0
+          }
+         }
+        }
+       },
+       "frame": {
+        "title": "DQ checks failing (latest run)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 4,
+      "y": 2,
+      "width": 2,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi-quar",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_kpi",
+         "fields": [
+          {
+           "name": "quarantined",
+           "expression": "`quarantined`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "quarantined",
+         "displayName": "Records quarantined",
+         "format": {
+          "type": "number-plain",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 0
+          }
+         }
+        }
+       },
+       "frame": {
+        "title": "Records quarantined",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 6,
+      "y": 2,
+      "width": 2,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi-inc",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_kpi",
+         "fields": [
+          {
+           "name": "open_incidents",
+           "expression": "`open_incidents`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "open_incidents",
+         "displayName": "Open incidents",
+         "format": {
+          "type": "number-plain",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 0
+          }
+         }
+        }
+       },
+       "frame": {
+        "title": "Open incidents",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 8,
+      "y": 2,
+      "width": 2,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "kpi-anom",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_kpi",
+         "fields": [
+          {
+           "name": "anomalies",
+           "expression": "`anomalies`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "counter",
+       "encodings": {
+        "value": {
+         "fieldName": "anomalies",
+         "displayName": "Cost anomalies (latest day)",
+         "format": {
+          "type": "number-plain",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 0
+          }
+         }
+        }
+       },
+       "frame": {
+        "title": "Cost anomalies (latest day)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 10,
+      "y": 2,
+      "width": 2,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "daily-cost",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_daily",
+         "fields": [
+          {
+           "name": "run_date",
+           "expression": "`run_date`"
+          },
+          {
+           "name": "sum(cost_usd)",
+           "expression": "SUM(`cost_usd`)"
+          },
+          {
+           "name": "business_domain",
+           "expression": "`business_domain`"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "run_date",
+         "scale": {
+          "type": "temporal"
+         },
+         "displayName": "Day"
+        },
+        "y": {
+         "fieldName": "sum(cost_usd)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Cost (USD)"
+        },
+        "color": {
+         "fieldName": "business_domain",
+         "scale": {
+          "type": "categorical"
+         },
+         "displayName": "Domain"
+        }
+       },
+       "frame": {
+        "title": "Daily compute cost by business domain",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 11,
+      "width": 8,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "saving-by-action",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_actions",
+         "fields": [
+          {
+           "name": "workload_name",
+           "expression": "`workload_name`"
+          },
+          {
+           "name": "sum(est_saving_30d_usd)",
+           "expression": "SUM(`est_saving_30d_usd`)"
+          },
+          {
+           "name": "priority",
+           "expression": "`priority`"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "sum(est_saving_30d_usd)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Saving USD (30 days)"
+        },
+        "y": {
+         "fieldName": "workload_name",
+         "scale": {
+          "type": "categorical",
+          "sort": {
+           "by": "value"
+          }
+         },
+         "displayName": "Workload"
+        },
+        "color": {
+         "fieldName": "priority",
+         "scale": {
+          "type": "categorical",
+          "mappings": [
+           {
+            "value": "HIGH",
+            "color": "#00A86B"
+           },
+           {
+            "value": "MEDIUM",
+            "color": "#FF8F00"
+           },
+           {
+            "value": "LOW",
+            "color": "#90A4AE"
+           }
+          ]
+         },
+         "displayName": "Priority"
+        }
+       },
+       "frame": {
+        "title": "Measurable saving per optimisation action",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 8,
+      "y": 11,
+      "width": 4,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "incidents",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_incidents",
+         "fields": [
+          {
+           "name": "risk_score",
+           "expression": "`risk_score`"
+          },
+          {
+           "name": "incident_type",
+           "expression": "`incident_type`"
+          },
+          {
+           "name": "classification",
+           "expression": "`classification`"
+          },
+          {
+           "name": "entity",
+           "expression": "`entity`"
+          },
+          {
+           "name": "affected_dataset",
+           "expression": "`affected_dataset`"
+          },
+          {
+           "name": "affected_records",
+           "expression": "`affected_records`"
+          },
+          {
+           "name": "business_impact_usd",
+           "expression": "`business_impact_usd`"
+          },
+          {
+           "name": "ai_summary",
+           "expression": "`ai_summary`"
+          },
+          {
+           "name": "ai_root_cause",
+           "expression": "`ai_root_cause`"
+          },
+          {
+           "name": "ai_next_action",
+           "expression": "`ai_next_action`"
+          },
+          {
+           "name": "action_type",
+           "expression": "`action_type`"
+          },
+          {
+           "name": "approval",
+           "expression": "`approval`"
+          },
+          {
+           "name": "status",
+           "expression": "`status`"
+          },
+          {
+           "name": "risk_explanation",
+           "expression": "`risk_explanation`"
+          },
+          {
+           "name": "ai_source",
+           "expression": "`ai_source`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "risk_score",
+          "displayName": "Risk"
+         },
+         {
+          "fieldName": "incident_type",
+          "displayName": "Type"
+         },
+         {
+          "fieldName": "classification",
+          "displayName": "Class"
+         },
+         {
+          "fieldName": "entity",
+          "displayName": "Entity"
+         },
+         {
+          "fieldName": "affected_dataset",
+          "displayName": "Affected dataset"
+         },
+         {
+          "fieldName": "affected_records",
+          "displayName": "Records"
+         },
+         {
+          "fieldName": "business_impact_usd",
+          "displayName": "Impact USD",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "USD",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 1
+           }
+          }
+         },
+         {
+          "fieldName": "ai_summary",
+          "displayName": "AI summary"
+         },
+         {
+          "fieldName": "ai_root_cause",
+          "displayName": "AI likely cause"
+         },
+         {
+          "fieldName": "ai_next_action",
+          "displayName": "AI next action"
+         },
+         {
+          "fieldName": "action_type",
+          "displayName": "Proposed action"
+         },
+         {
+          "fieldName": "approval",
+          "displayName": "Approval"
+         },
+         {
+          "fieldName": "status",
+          "displayName": "Status"
+         },
+         {
+          "fieldName": "risk_explanation",
+          "displayName": "How the risk score was built"
+         },
+         {
+          "fieldName": "ai_source",
+          "displayName": "Source"
+         }
+        ]
+       },
+       "frame": {
+        "title": "Incidents \u2014 evidence, explainable risk score and AI incident brief",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 17,
+      "width": 12,
+      "height": 6
+     }
+    },
+    {
+     "widget": {
+      "name": "dq",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_dq",
+         "fields": [
+          {
+           "name": "rule_id",
+           "expression": "`rule_id`"
+          },
+          {
+           "name": "dimension",
+           "expression": "`dimension`"
+          },
+          {
+           "name": "dataset",
+           "expression": "`dataset`"
+          },
+          {
+           "name": "status",
+           "expression": "`status`"
+          },
+          {
+           "name": "failed",
+           "expression": "`failed`"
+          },
+          {
+           "name": "total",
+           "expression": "`total`"
+          },
+          {
+           "name": "details",
+           "expression": "`details`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "rule_id",
+          "displayName": "Rule"
+         },
+         {
+          "fieldName": "dimension",
+          "displayName": "Dimension"
+         },
+         {
+          "fieldName": "dataset",
+          "displayName": "Dataset"
+         },
+         {
+          "fieldName": "status",
+          "displayName": "Status"
+         },
+         {
+          "fieldName": "failed",
+          "displayName": "Failed"
+         },
+         {
+          "fieldName": "total",
+          "displayName": "Total"
+         },
+         {
+          "fieldName": "details",
+          "displayName": "Details"
+         }
+        ]
+       },
+       "frame": {
+        "title": "Data-quality results (metadata-driven rules, latest run)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 24,
+      "width": 7,
+      "height": 6
+     }
+    },
+    {
+     "widget": {
+      "name": "quarantine",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_quar",
+         "fields": [
+          {
+           "name": "reason",
+           "expression": "`reason`"
+          },
+          {
+           "name": "sum(records)",
+           "expression": "SUM(`records`)"
+          },
+          {
+           "name": "dataset",
+           "expression": "`dataset`"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "sum(records)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Records"
+        },
+        "y": {
+         "fieldName": "reason",
+         "scale": {
+          "type": "categorical",
+          "sort": {
+           "by": "value"
+          }
+         },
+         "displayName": "Reason"
+        },
+        "color": {
+         "fieldName": "dataset",
+         "scale": {
+          "type": "categorical"
+         },
+         "displayName": "Dataset"
+        }
+       },
+       "frame": {
+        "title": "Affected records in quarantine (nothing silently dropped)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 7,
+      "y": 24,
+      "width": 5,
+      "height": 6
+     }
+    },
+    {
+     "widget": {
+      "name": "anomaly-trend",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_trend",
+         "fields": [
+          {
+           "name": "run_date",
+           "expression": "`run_date`"
+          },
+          {
+           "name": "series",
+           "expression": "`series`"
+          },
+          {
+           "name": "sum(value)",
+           "expression": "SUM(`value`)"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "line",
+       "encodings": {
+        "x": {
+         "fieldName": "run_date",
+         "scale": {
+          "type": "temporal"
+         },
+         "displayName": "Day"
+        },
+        "y": {
+         "fieldName": "sum(value)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Daily cost (USD)"
+        },
+        "color": {
+         "fieldName": "series",
+         "scale": {
+          "type": "categorical",
+          "mappings": [
+           {
+            "value": "Actual cost",
+            "color": "#C62828"
+           },
+           {
+            "value": "28-day median baseline",
+            "color": "#2E7D32"
+           }
+          ]
+         },
+         "displayName": "Series"
+        }
+       },
+       "frame": {
+        "title": "Anomalous workload: actual daily cost vs robust baseline",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 31,
+      "width": 7,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "evaluation",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_eval",
+         "fields": [
+          {
+           "name": "method",
+           "expression": "`method`"
+          },
+          {
+           "name": "workload_days_scored",
+           "expression": "`workload_days_scored`"
+          },
+          {
+           "name": "true_pos",
+           "expression": "`true_pos`"
+          },
+          {
+           "name": "false_pos",
+           "expression": "`false_pos`"
+          },
+          {
+           "name": "false_neg",
+           "expression": "`false_neg`"
+          },
+          {
+           "name": "precision",
+           "expression": "`precision`"
+          },
+          {
+           "name": "recall",
+           "expression": "`recall`"
+          },
+          {
+           "name": "f1",
+           "expression": "`f1`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "method",
+          "displayName": "Method"
+         },
+         {
+          "fieldName": "workload_days_scored",
+          "displayName": "Days scored"
+         },
+         {
+          "fieldName": "true_pos",
+          "displayName": "TP"
+         },
+         {
+          "fieldName": "false_pos",
+          "displayName": "FP"
+         },
+         {
+          "fieldName": "false_neg",
+          "displayName": "FN"
+         },
+         {
+          "fieldName": "precision",
+          "displayName": "Precision"
+         },
+         {
+          "fieldName": "recall",
+          "displayName": "Recall"
+         },
+         {
+          "fieldName": "f1",
+          "displayName": "F1"
+         }
+        ]
+       },
+       "frame": {
+        "title": "Anomaly model evaluation vs seeded ground truth",
+        "showTitle": true,
+        "showDescription": true,
+        "description": "\ud83d\udca1 Robust model: precision 1.0, recall 1.0 over 455 workload-days, with no false alarms."
+       }
+      }
+     },
+     "position": {
+      "x": 7,
+      "y": 31,
+      "width": 5,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "summary",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_summary",
+         "fields": [
+          {
+           "name": "summary",
+           "expression": "`summary`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "summary",
+          "displayName": "AI briefing"
+         }
+        ]
+       },
+       "frame": {
+        "title": "AI run briefing (grounded in Gold tables)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 7,
+      "y": 34,
+      "width": 5,
+      "height": 3
+     }
+    },
+    {
+     "widget": {
+      "name": "actions",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_actions",
+         "fields": [
+          {
+           "name": "action_rank",
+           "expression": "`action_rank`"
+          },
+          {
+           "name": "priority",
+           "expression": "`priority`"
+          },
+          {
+           "name": "workload_name",
+           "expression": "`workload_name`"
+          },
+          {
+           "name": "owner",
+           "expression": "`owner`"
+          },
+          {
+           "name": "finding",
+           "expression": "`finding`"
+          },
+          {
+           "name": "evidence",
+           "expression": "`evidence`"
+          },
+          {
+           "name": "target_config",
+           "expression": "`target_config`"
+          },
+          {
+           "name": "cost_30d_usd",
+           "expression": "`cost_30d_usd`"
+          },
+          {
+           "name": "est_saving_30d_usd",
+           "expression": "`est_saving_30d_usd`"
+          },
+          {
+           "name": "freshness_risk",
+           "expression": "`freshness_risk`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "action_rank",
+          "displayName": "#"
+         },
+         {
+          "fieldName": "priority",
+          "displayName": "Priority"
+         },
+         {
+          "fieldName": "workload_name",
+          "displayName": "Workload"
+         },
+         {
+          "fieldName": "owner",
+          "displayName": "Owner"
+         },
+         {
+          "fieldName": "finding",
+          "displayName": "Finding"
+         },
+         {
+          "fieldName": "evidence",
+          "displayName": "Evidence"
+         },
+         {
+          "fieldName": "target_config",
+          "displayName": "Target configuration"
+         },
+         {
+          "fieldName": "cost_30d_usd",
+          "displayName": "Cost 30d",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "USD",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 1
+           }
+          }
+         },
+         {
+          "fieldName": "est_saving_30d_usd",
+          "displayName": "Saving 30d",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "USD",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 1
+           }
+          }
+         },
+         {
+          "fieldName": "freshness_risk",
+          "displayName": "Freshness risk"
+         }
+        ]
+       },
+       "frame": {
+        "title": "Optimisation actions (explainable rules)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 37,
+      "width": 12,
+      "height": 4
+     }
+    },
+    {
+     "widget": {
+      "name": "runlog",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_log",
+         "fields": [
+          {
+           "name": "run_key",
+           "expression": "`run_key`"
+          },
+          {
+           "name": "step",
+           "expression": "`step`"
+          },
+          {
+           "name": "dataset",
+           "expression": "`dataset`"
+          },
+          {
+           "name": "status",
+           "expression": "`status`"
+          },
+          {
+           "name": "rows_in",
+           "expression": "`rows_in`"
+          },
+          {
+           "name": "rows_out",
+           "expression": "`rows_out`"
+          },
+          {
+           "name": "rows_quarantined",
+           "expression": "`rows_quarantined`"
+          },
+          {
+           "name": "message",
+           "expression": "`message`"
+          },
+          {
+           "name": "logged_at",
+           "expression": "`logged_at`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "run_key",
+          "displayName": "Run"
+         },
+         {
+          "fieldName": "step",
+          "displayName": "Step"
+         },
+         {
+          "fieldName": "dataset",
+          "displayName": "Dataset"
+         },
+         {
+          "fieldName": "status",
+          "displayName": "Status"
+         },
+         {
+          "fieldName": "rows_in",
+          "displayName": "Rows in"
+         },
+         {
+          "fieldName": "rows_out",
+          "displayName": "Rows out"
+         },
+         {
+          "fieldName": "rows_quarantined",
+          "displayName": "Quarantined"
+         },
+         {
+          "fieldName": "message",
+          "displayName": "Message"
+         },
+         {
+          "fieldName": "logged_at",
+          "displayName": "Logged at"
+         }
+        ]
+       },
+       "frame": {
+        "title": "Structured pipeline run log",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 42,
+      "width": 12,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "pie-domain",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_domain_share",
+         "fields": [
+          {
+           "name": "business_domain",
+           "expression": "`business_domain`"
+          },
+          {
+           "name": "sum(cost_usd)",
+           "expression": "SUM(`cost_usd`)"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "pie",
+       "encodings": {
+        "angle": {
+         "fieldName": "sum(cost_usd)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Cost (USD)"
+        },
+        "color": {
+         "fieldName": "business_domain",
+         "scale": {
+          "type": "categorical"
+         },
+         "displayName": "Domain"
+        },
+        "label": {
+         "show": true
+        }
+       },
+       "frame": {
+        "title": "Where the money goes: cost share by domain (30 days)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 5,
+      "width": 4,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "pie-incidents",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_inc_class",
+         "fields": [
+          {
+           "name": "classification",
+           "expression": "`classification`"
+          },
+          {
+           "name": "sum(incidents)",
+           "expression": "SUM(`incidents`)"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "pie",
+       "encodings": {
+        "angle": {
+         "fieldName": "sum(incidents)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Incidents"
+        },
+        "color": {
+         "fieldName": "classification",
+         "scale": {
+          "type": "categorical",
+          "mappings": [
+           {
+            "value": "COST",
+            "color": "#E53935"
+           },
+           {
+            "value": "DEPENDENCY",
+            "color": "#FF8F00"
+           },
+           {
+            "value": "SOURCE_DATA",
+            "color": "#8E24AA"
+           },
+           {
+            "value": "TRANSIENT",
+            "color": "#1E88E5"
+           }
+          ]
+         },
+         "displayName": "Root cause"
+        },
+        "label": {
+         "show": true
+        }
+       },
+       "frame": {
+        "title": "Open incidents by root cause",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 4,
+      "y": 5,
+      "width": 4,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "pie-dq",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "ds_dq_status",
+         "fields": [
+          {
+           "name": "status",
+           "expression": "`status`"
+          },
+          {
+           "name": "sum(checks)",
+           "expression": "SUM(`checks`)"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "pie",
+       "encodings": {
+        "angle": {
+         "fieldName": "sum(checks)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Checks"
+        },
+        "color": {
+         "fieldName": "status",
+         "scale": {
+          "type": "categorical",
+          "mappings": [
+           {
+            "value": "PASS",
+            "color": "#00A86B"
+           },
+           {
+            "value": "WARN",
+            "color": "#FDD835"
+           },
+           {
+            "value": "FAIL",
+            "color": "#E53935"
+           }
+          ]
+         },
+         "displayName": "Status"
+        },
+        "label": {
+         "show": true
+        }
+       },
+       "frame": {
+        "title": "Data-quality checks (latest run)",
+        "showTitle": true
+       }
+      }
+     },
+     "position": {
+      "x": 8,
+      "y": 5,
+      "width": 4,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-daily-cost",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** Latest day $95 vs 28-day average $56 (+69%), mainly crop_yield_forecast_ml."
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 16,
+      "width": 8,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-saving-by-action",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** Top 3 actions save $841 per 30 days; 3 of 4 HIGH actions carry LOW freshness risk: quick wins."
+       ]
+      }
+     },
+     "position": {
+      "x": 8,
+      "y": 16,
+      "width": 4,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-incidents",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** Highest risk: crop_yield_forecast_ml cost anomaly (risk 100). Review its evidence and approve the action in the Ops app."
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 23,
+      "width": 12,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-dq",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** 2 pass, 3 warn, 3 fail. Reconciliation balanced: no record lost."
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 30,
+      "width": 7,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-quarantine",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** Biggest reason: DUPLICATE_IN_BATCH (53 records). Records are kept with their raw payload, so they can be reprocessed after the source is fixed."
+       ]
+      }
+     },
+     "position": {
+      "x": 7,
+      "y": 30,
+      "width": 5,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-anomaly-trend",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** crop_yield_forecast_ml cost x3.83 its median with data volume x0.98: a config/code regression, not data growth."
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 36,
+      "width": 7,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-actions",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** Applying all 6 actions saves $1,019 per 30 days (59% of spend). Start with grain_inventory_recon."
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 41,
+      "width": 12,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-runlog",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** Latest run RUN-20261219-053123 succeeded; every step logs rows in, out and quarantined."
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 47,
+      "width": 12,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-pie-domain",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** Agronomy (37.5%) and Finance (26.5%) drive 64% of spend: start optimisation there."
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 10,
+      "width": 4,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-pie-incidents",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** Most open incidents are SOURCE_DATA (4 of 7): fix source contracts with data owners, not the pipelines."
+       ]
+      }
+     },
+     "position": {
+      "x": 4,
+      "y": 10,
+      "width": 4,
+      "height": 1
+     }
+    },
+    {
+     "widget": {
+      "name": "ins-pie-dq",
+      "multilineTextboxSpec": {
+       "lines": [
+        "\ud83d\udca1 **Insight:** 3 of 8 checks failing (DQ04 completeness, DQ06 freshness, DQ05 uniqueness): hold today\u2019s reports until reviewed."
+       ]
+      }
+     },
+     "position": {
+      "x": 8,
+      "y": 10,
+      "width": 4,
+      "height": 1
+     }
+    }
+   ]
+  }
+ ],
+ "uiSettings": {
+  "genieSpace": {
+   "isEnabled": true,
+   "overrideId": "01f1fb724c831bf0ba50c8db43353418",
+   "enablementMode": "ENABLED"
+  },
+  "theme": {
+   "canvasBackgroundColor": {
+    "light": "#0F3B2E",
+    "dark": "#0B1F18"
+   },
+   "widgetBackgroundColor": {
+    "light": "#FFFFFF",
+    "dark": "#132A22"
+   },
+   "fontColor": {
+    "light": "#12372A",
+    "dark": "#E8F5E9"
+   },
+   "selectionColor": {
+    "light": "#FF8F00",
+    "dark": "#FFB300"
+   },
+   "visualizationColors": [
+    "#00A86B",
+    "#FF8F00",
+    "#1E88E5",
+    "#E53935",
+    "#8E24AA",
+    "#FDD835",
+    "#00ACC1",
+    "#6D4C41"
+   ],
+   "widgetHeaderAlignment": "LEFT"
+  }
+ }
+}

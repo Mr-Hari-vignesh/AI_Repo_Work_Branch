@@ -1,0 +1,14 @@
+{
+  "incidents": "Highest risk: crop_yield_forecast_ml cost anomaly (risk 100). Review its evidence and approve the action in the Ops app.",
+  "anomaly-trend": "crop_yield_forecast_ml cost x3.83 its median with data volume x0.98: a config/code regression, not data growth.",
+  "saving-by-action": "Top 3 actions save $841 per 30 days; 3 of 4 HIGH actions carry LOW freshness risk: quick wins.",
+  "evaluation": "Robust model: precision 1.0, recall 1.0 over 455 workload-days, with no false alarms.",
+  "runlog": "Latest run RUN-20261219-053123 succeeded; every step logs rows in, out and quarantined.",
+  "quarantine": "Biggest reason: DUPLICATE_IN_BATCH (53 records). Records are kept with their raw payload, so they can be reprocessed after the source is fixed.",
+  "actions": "Applying all 6 actions saves $1,019 per 30 days (59% of spend). Start with grain_inventory_recon.",
+  "pie-incidents": "Most open incidents are SOURCE_DATA (4 of 7): fix source contracts with data owners, not the pipelines.",
+  "pie-domain": "Agronomy (37.5%) and Finance (26.5%) drive 64% of spend: start optimisation there.",
+  "pie-dq": "3 of 8 checks failing (DQ04 completeness, DQ06 freshness, DQ05 uniqueness): hold today’s reports until reviewed.",
+  "dq": "2 pass, 3 warn, 3 fail. Reconciliation balanced: no record lost.",
+  "daily-cost": "Latest day $95 vs 28-day average $56 (+69%), mainly crop_yield_forecast_ml."
+}
