@@ -1,0 +1,13 @@
+workload_id,workload_name,business_domain,owner,business_criticality,schedule_runs_per_day,source_updates_per_day,freshness_sla_hours
+W01,soil_sensor_iot_ingest,IoT & Field,field-iot-team,2,24,4,6
+W02,crop_yield_forecast_ml,Agronomy,agronomy-ds-team,3,1,1,24
+W03,harvest_erp_sync,Supply Chain,erp-integration,3,2,2,12
+W04,grain_inventory_recon,Finance,finance-data,3,4,4,6
+W05,fertilizer_supplier_feed,Supply Chain,partner-integration,2,2,2,12
+W06,weather_partner_feed,Agronomy,partner-integration,2,4,4,12
+W07,farm_crm_customer_sync,Sales & CRM,crm-data,2,2,2,24
+W08,livestock_health_events,Compliance,animal-health,3,4,4,6
+W09,commodity_price_feed,Finance,finance-data,2,6,6,4
+W10,irrigation_schedule_optimizer,Agronomy,agronomy-ds-team,2,1,1,24
+W11,dealer_sales_mart,Sales & CRM,bi-team,1,1,1,24
+W12,traceability_compliance_report,Compliance,compliance-office,3,1,1,24
