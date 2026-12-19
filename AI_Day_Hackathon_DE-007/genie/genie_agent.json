@@ -1,0 +1,369 @@
+{
+ "version": 2,
+ "config": {
+  "sample_questions": [
+   {
+    "id": "01ca9370770747eb9bec16fa9c206ac7",
+    "question": [
+     "Show open incidents with the AI explanation"
+    ]
+   },
+   {
+    "id": "2aa4b69a21204d63bbeb0aa20807d7ef",
+    "question": [
+     "Which workloads cost the most this month?"
+    ]
+   },
+   {
+    "id": "2bab5ff2456f48adaf59b95aacb33cfe",
+    "question": [
+     "Which data quality checks failed in the latest run?"
+    ]
+   },
+   {
+    "id": "329159dd52f6443d856042e70b7036bf",
+    "question": [
+     "Why did crop_yield_forecast_ml cost spike?"
+    ]
+   },
+   {
+    "id": "e5728056325b4a6a831efd411956b960",
+    "question": [
+     "Which optimisation actions save the most money?"
+    ]
+   }
+  ]
+ },
+ "data_sources": {
+  "tables": [
+   {
+    "identifier": "hari_vignesh.de007.dq_results",
+    "description": [
+     "Data-quality check results per pipeline run and rule (schema, completeness, uniqueness, freshness, reconciliation). status PASS / WARN / FAIL."
+    ]
+   },
+   {
+    "identifier": "hari_vignesh.de007.gold_ai_incident_briefs",
+    "description": [
+     "AI (GPT-6.2) incident explanation per incident, grounded in the incident evidence; join to ops_incidents on incident_id."
+    ]
+   },
+   {
+    "identifier": "hari_vignesh.de007.gold_anomaly_scores",
+    "description": [
+     "Daily cost anomaly score per workload. robust_z = 0.6745*(cost - 28-day median)/MAD; is_anomaly when robust_z > 3.5 and cost >= 1.5x baseline."
+    ],
+    "column_configs": [
+     {
+      "column_name": "cost_ratio",
+      "description": [
+       "Cost divided by baseline median"
+      ]
+     },
+     {
+      "column_name": "data_volume_ratio",
+      "description": [
+       "Data read divided by baseline median"
+      ]
+     },
+     {
+      "column_name": "duration_ratio",
+      "description": [
+       "Average runtime divided by baseline median"
+      ]
+     },
+     {
+      "column_name": "excess_cost_usd",
+      "description": [
+       "Cost above the 28-day median baseline in USD"
+      ],
+      "synonyms": [
+       "overspend",
+       "excess"
+      ]
+     },
+     {
+      "column_name": "is_anomaly",
+      "description": [
+       "True when the day is a statistically and materially significant cost anomaly"
+      ],
+      "synonyms": [
+       "spike",
+       "anomaly"
+      ]
+     },
+     {
+      "column_name": "robust_z",
+      "description": [
+       "Modified z-score of the day's cost against the previous 28 days"
+      ],
+      "synonyms": [
+       "anomaly score",
+       "z score"
+      ]
+     }
+    ]
+   },
+   {
+    "identifier": "hari_vignesh.de007.gold_optimisation_actions",
+    "description": [
+     "Ranked optimisation actions with evidence, target configuration and estimated 30-day USD saving."
+    ],
+    "column_configs": [
+     {
+      "column_name": "est_saving_30d_usd",
+      "description": [
+       "Estimated saving over 30 days in USD if the action is applied"
+      ],
+      "synonyms": [
+       "saving",
+       "savings",
+       "potential saving"
+      ]
+     },
+     {
+      "column_name": "finding",
+      "description": [
+       "Type of waste: OVER_SCHEDULED, OVERSIZED_CLUSTER, FULL_RELOAD, ALL_PURPOSE_COMPUTE, FAILURE_WASTE"
+      ],
+      "synonyms": [
+       "issue",
+       "waste type"
+      ],
+      "enable_entity_matching": true,
+      "enable_format_assistance": true
+     },
+     {
+      "column_name": "priority",
+      "description": [
+       "HIGH, MEDIUM or LOW"
+      ],
+      "enable_entity_matching": true,
+      "enable_format_assistance": true
+     }
+    ]
+   },
+   {
+    "identifier": "hari_vignesh.de007.gold_run_cost",
+    "description": [
+     "One row per validated job run with its billed cost in USD (telemetry joined with billing and the ERP workload register)."
+    ],
+    "column_configs": [
+     {
+      "column_name": "business_domain",
+      "description": [
+       "Business area that owns the workload (Agronomy, Supply Chain, Finance, Sales & CRM, IoT & Field, Compliance)"
+      ],
+      "synonyms": [
+       "domain",
+       "department"
+      ],
+      "enable_entity_matching": true,
+      "enable_format_assistance": true
+     },
+     {
+      "column_name": "cost_usd",
+      "description": [
+       "Billed compute cost of the run in USD"
+      ],
+      "synonyms": [
+       "spend",
+       "cost",
+       "dollars"
+      ]
+     },
+     {
+      "column_name": "error_category",
+      "description": [
+       "Failure class: TRANSIENT (infra, retry), SOURCE_DATA (bad source data), DEPENDENCY (upstream feed not ready)"
+      ],
+      "synonyms": [
+       "failure type",
+       "root cause class"
+      ],
+      "enable_entity_matching": true,
+      "enable_format_assistance": true
+     },
+     {
+      "column_name": "is_late_arrival",
+      "description": [
+       "True when the run record arrived in a later telemetry file than its run date"
+      ],
+      "synonyms": [
+       "late data"
+      ]
+     },
+     {
+      "column_name": "run_date",
+      "description": [
+       "Date the run started"
+      ],
+      "synonyms": [
+       "day",
+       "date"
+      ]
+     },
+     {
+      "column_name": "status",
+      "description": [
+       "SUCCESS or FAILED"
+      ],
+      "synonyms": [
+       "outcome"
+      ],
+      "enable_entity_matching": true,
+      "enable_format_assistance": true
+     },
+     {
+      "column_name": "workload_name",
+      "description": [
+       "Name of the data workload / pipeline"
+      ],
+      "synonyms": [
+       "pipeline",
+       "job",
+       "workload"
+      ],
+      "enable_entity_matching": true,
+      "enable_format_assistance": true
+     }
+    ]
+   },
+   {
+    "identifier": "hari_vignesh.de007.gold_workload_daily",
+    "description": [
+     "Daily totals per workload: runs, failed runs, cost USD, average duration, CPU, nodes and data read."
+    ]
+   },
+   {
+    "identifier": "hari_vignesh.de007.ops_incidents",
+    "description": [
+     "Exceptions detected by the pipeline with evidence JSON, explainable risk score (0-100), proposed action and approval status."
+    ],
+    "column_configs": [
+     {
+      "column_name": "classification",
+      "description": [
+       "TRANSIENT, SOURCE_DATA, DEPENDENCY or COST"
+      ],
+      "synonyms": [
+       "root cause class"
+      ],
+      "enable_entity_matching": true,
+      "enable_format_assistance": true
+     },
+     {
+      "column_name": "incident_type",
+      "description": [
+       "DATA_QUALITY, COST_ANOMALY or RUN_FAILURE"
+      ],
+      "synonyms": [
+       "incident kind"
+      ],
+      "enable_entity_matching": true,
+      "enable_format_assistance": true
+     },
+     {
+      "column_name": "risk_score",
+      "description": [
+       "0-100 additive risk score; risk_explanation shows how it was built"
+      ],
+      "synonyms": [
+       "risk",
+       "severity score"
+      ]
+     },
+     {
+      "column_name": "status",
+      "description": [
+       "OPEN, APPROVED_TEST_EXECUTED, REJECTED or AUTO_RESOLVED"
+      ],
+      "enable_entity_matching": true,
+      "enable_format_assistance": true
+     }
+    ]
+   },
+   {
+    "identifier": "hari_vignesh.de007.silver_quarantine",
+    "description": [
+     "Records rejected or de-duplicated during Silver processing, with reason, source file and raw payload. Nothing is silently dropped."
+    ]
+   },
+   {
+    "identifier": "hari_vignesh.de007.silver_workload_register",
+    "description": [
+     "ERP workload register: owner, business domain, criticality (1-3), schedule, source update frequency and freshness SLA."
+    ]
+   }
+  ]
+ },
+ "instructions": {
+  "text_instructions": [
+   {
+    "id": "65e07dff1ddf4b5eae1b7a6b31ce1831",
+    "content": [
+     "You answer questions about lakehouse cost, data quality and incidents of an agriculture enterprise.",
+     "All money is USD. 'This month' or 'last 30 days' means run_date >= date_sub(max(run_date), 29), because the data is synthetic and ends on its latest run date.",
+     "The latest pipeline run is the max(run_key) in dq_results or silver_quarantine.",
+     "For why-questions about incidents, join ops_incidents to gold_ai_incident_briefs on incident_id and show the evidence, risk_explanation and the AI summary.",
+     "Never invent savings; use est_saving_30d_usd from gold_optimisation_actions."
+    ]
+   }
+  ],
+  "example_question_sqls": [
+   {
+    "id": "6703ed32308e4555accc6721ef6fc98b",
+    "question": [
+     "What did each business domain spend in the last 30 days?"
+    ],
+    "sql": [
+     "SELECT business_domain, ROUND(SUM(cost_usd), 2) AS cost_usd FROM hari_vignesh.de007.gold_run_cost WHERE run_date >= date_sub((SELECT max(run_date) FROM hari_vignesh.de007.gold_run_cost), 29) GROUP BY business_domain ORDER BY cost_usd DESC"
+    ]
+   },
+   {
+    "id": "6d85c4e551324fe39a8dff9f75446129",
+    "question": [
+     "Which optimisation actions save the most money?"
+    ],
+    "sql": [
+     "SELECT action_rank, workload_name, finding, target_config, est_saving_30d_usd, freshness_risk FROM hari_vignesh.de007.gold_optimisation_actions ORDER BY est_saving_30d_usd DESC"
+    ]
+   },
+   {
+    "id": "924c01de749e44389cf0d293b49a01f8",
+    "question": [
+     "Which records were quarantined in the latest run and why?"
+    ],
+    "sql": [
+     "SELECT dataset, reason, COUNT(*) AS records FROM hari_vignesh.de007.silver_quarantine WHERE run_key = (SELECT max(run_key) FROM hari_vignesh.de007.silver_quarantine) GROUP BY dataset, reason ORDER BY records DESC"
+    ]
+   },
+   {
+    "id": "999c1015f7a0489895ce82a8fc021562",
+    "question": [
+     "Show open incidents with the AI explanation"
+    ],
+    "sql": [
+     "SELECT i.risk_score, i.incident_type, i.classification, i.entity, b.summary, b.next_action FROM hari_vignesh.de007.ops_incidents i LEFT JOIN hari_vignesh.de007.gold_ai_incident_briefs b ON b.incident_id = i.incident_id WHERE i.status = 'OPEN' ORDER BY i.risk_score DESC"
+    ]
+   }
+  ],
+  "join_specs": [
+   {
+    "id": "cad3a00d445d411e8af6f0a30a5a9ef3",
+    "left": {
+     "identifier": "hari_vignesh.de007.ops_incidents",
+     "alias": "ops_incidents"
+    },
+    "right": {
+     "identifier": "hari_vignesh.de007.gold_ai_incident_briefs",
+     "alias": "gold_ai_incident_briefs"
+    },
+    "sql": [
+     "`ops_incidents`.`incident_id` = `gold_ai_incident_briefs`.`incident_id`",
+     "--rt=FROM_RELATIONSHIP_TYPE_ONE_TO_ONE--"
+    ]
+   }
+  ]
+ }
+}
