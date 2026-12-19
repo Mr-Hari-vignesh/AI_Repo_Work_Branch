@@ -1,0 +1,91 @@
+{
+  "use_case": "DE-007",
+  "title": "Agri Lakehouse Cost & Reliability Control Tower",
+  "industry": "Agriculture",
+  "participant": "Hari Vignesh R",
+  "output": "DE-007_Hari_Vignesh_Presentation_final.pptx",
+  "slides": [
+    {
+      "kicker": "Problem",
+      "title": "Which workloads cost too much, and can we trust today's data?",
+      "bullets": [
+        "Agriculture enterprise: crop, harvest, supply-chain, livestock and finance workloads on one lakehouse",
+        "Spend rising with no answer to 'what should we change'; defects found via spreadsheets and scattered alerts",
+        "Teams cannot tell a transient glitch from bad source data or a late upstream feed",
+        "Success = measurable USD savings, proven data quality, explained incidents, safe human-approved actions",
+        "Assumptions: synthetic data, USD 0.15 / 0.55 / 0.35 per DBU, ground truth used only for evaluation"
+      ]
+    },
+    {
+      "kicker": "Architecture",
+      "title": "Bronze -> Silver -> Gold with quality, science, AI and an ops app",
+      "image": "architecture.png",
+      "bullets": [
+        "3 sources, 2 formats (JSON telemetry, CSV billing, CSV ERP register) in a Unity Catalog volume",
+        "One Databricks Job, 5 idempotent tasks with retries; AI/BI dashboard + Databricks App on the same tables"
+      ]
+    },
+    {
+      "kicker": "End-to-end solution",
+      "title": "From source files to decisions on one governed lakehouse",
+      "image": "solution_e2e.png",
+      "bullets": []
+    },
+    {
+      "kicker": "Engineering (55%)",
+      "title": "Reliable by design: nothing lost, nothing double-counted",
+      "bullets": [
+        "Bronze: COPY INTO (file-level idempotent), raw strings, source file + ingest time, mergeSchema for evolving sources",
+        "Silver: watermark incremental, try_cast + reason codes, in-batch and cross-batch dedup, MERGE on business key",
+        "Quarantine keeps raw payload + reason: bronze 2,389 = silver 2,332 + quarantine 57 (reconciled every run)",
+        "Metadata-driven DQ: rules live in ctl_dq_rules, run by a stored procedure (EXECUTE IMMEDIATE); new rule = one INSERT",
+        "Schema, completeness, uniqueness, freshness, reconciliation; run status, structured step log, record lineage view",
+        "Retry proven: a failed task was repaired and re-run with zero duplicates; re-running ingestion loads 0 rows"
+      ]
+    },
+    {
+      "kicker": "Data science + responsible AI",
+      "title": "Explainable scores first, AI explanation second",
+      "bullets": [
+        "Cost anomaly: modified z-score (median/MAD, 28-day baseline) > 3.5 AND >= 1.5x baseline (materiality gate)",
+        "Evaluation vs seeded ground truth over 455 workload-days: precision 1.0, recall 1.0 (gate removed 1 false positive)",
+        "Supporting metrics: crop-yield model cost x3.8, runtime x3.8, data volume x0.98 -> config regression, not data growth",
+        "Risk score 0-100 is additive and printed: severity + business criticality + impact",
+        "GPT-6.2 via Unity Gateway writes the incident brief from evidence JSON + ops playbook; JSON schema, fallback, numbers from SQL",
+        "Genie space on the Gold tables (curated descriptions, synonyms, verified SQL) = Ask Genie on the dashboard for business users",
+        "AI recommends, a human approves; destructive actions only in safe test mode on a shallow clone"
+      ]
+    },
+    {
+      "kicker": "Results",
+      "title": "10/10 injected faults detected; USD 1,019 / 30 days savings (59%)",
+      "image": "results.png",
+      "bullets": [
+        "Faults: schema change, duplicate batch, malformed values, delayed feed, failed dependency, cost spike: all caught and explained",
+        "10/10 automated tests pass (idempotency, no data loss, detection, evaluation, AI coverage)"
+      ]
+    },
+    {
+      "kicker": "Ops app + demo",
+      "title": "Inspect -> evidence -> AI brief -> approve in safe test mode",
+      "image": "app_incident.png",
+      "bullets": [
+        "Approved duplicate-batch purge ran on sandbox clone: 2,389 -> 2,341 rows; production untouched; decision in audit trail",
+        "Ask Genie tab: natural-language questions answered on Gold tables, with the generated SQL shown",
+        "On-behalf-of-user auth: the app acts with the signed-in engineer's Unity Catalog permissions",
+        "Live app: https://de007-agri-ops-hari-7474644116043573.aws.databricksapps.com/"
+      ]
+    },
+    {
+      "kicker": "Limitations & next steps",
+      "title": "Path to production",
+      "bullets": [
+        "Synthetic data; production reads system.lakeflow and system.billing tables",
+        "Single anomaly feature, no seasonality; one seeded anomaly -> indicative evaluation only",
+        "Next: hourly schedule, SQL alerts on high-risk incidents, Jobs API write-back behind change control",
+        "Next: Lakeflow declarative pipelines + expectations at scale; track realised vs estimated savings",
+        "Links: Ops app https://de007-agri-ops-hari-7474644116043573.aws.databricksapps.com/  |  Dashboard + Ask Genie and Job in the README"
+      ]
+    }
+  ]
+}
